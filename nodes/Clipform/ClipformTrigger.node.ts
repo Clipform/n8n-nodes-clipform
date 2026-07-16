@@ -5,9 +5,30 @@ import type {
 	IWebhookFunctions,
 	IWebhookResponseData,
 	IDataObject,
+	JsonObject,
 } from 'n8n-workflow';
+import { NodeApiError } from 'n8n-workflow';
 
 const BASE_URL = 'https://api.clipform.io';
+
+/**
+ * Pull an HTTP status code out of whatever shape `httpRequestWithAuthentication`
+ * throws - it can surface as `httpCode`/`statusCode` on the error itself, or
+ * nested under `response.status` (and, when wrapped, `cause.response.status`).
+ */
+function extractStatusCode(error: unknown): number | undefined {
+	if (typeof error !== 'object' || error === null) {
+		return undefined;
+	}
+	const err = error as IDataObject & {
+		httpCode?: string | number;
+		statusCode?: number;
+		response?: { status?: number };
+		cause?: { response?: { status?: number } };
+	};
+	const raw = err.httpCode ?? err.statusCode ?? err.response?.status ?? err.cause?.response?.status;
+	return raw === undefined ? undefined : Number(raw);
+}
 
 /**
  * Trigger node: starts a workflow whenever a Clipform form is completed.
@@ -98,7 +119,16 @@ export class ClipformTrigger implements INodeType {
 						url: `/v1/connect/hooks/${webhookData.hookId}`,
 					});
 				} catch (error) {
-					return false;
+					if (extractStatusCode(error) === 404) {
+						// Already deleted upstream (e.g. the API key was revoked and the
+						// subscription was cleaned up server-side) - nothing left to do.
+						delete webhookData.hookId;
+						return true;
+					}
+
+					throw new NodeApiError(this.getNode(), error as JsonObject, {
+						message: 'Failed to remove the Clipform webhook subscription',
+					});
 				}
 
 				delete webhookData.hookId;

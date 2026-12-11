@@ -7,7 +7,7 @@ import type {
 	IDataObject,
 	JsonObject,
 } from 'n8n-workflow';
-import { NodeApiError } from 'n8n-workflow';
+import { NodeApiError, NodeConnectionTypes } from 'n8n-workflow';
 
 const BASE_URL = 'https://api.clipform.io';
 
@@ -45,12 +45,13 @@ export class ClipformTrigger implements INodeType {
 		icon: 'file:clipform.svg',
 		group: ['trigger'],
 		version: 1,
+		subtitle: 'On form completed',
 		description: 'Starts the workflow when a Clipform form is completed',
 		defaults: {
 			name: 'Clipform Trigger',
 		},
 		inputs: [],
-		outputs: ['main'],
+		outputs: [NodeConnectionTypes.Main],
 		credentials: [
 			{
 				name: 'clipformApi',

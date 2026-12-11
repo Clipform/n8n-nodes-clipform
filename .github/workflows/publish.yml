@@ -27,10 +27,14 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      # --ignore-scripts: only n8n-workflow's types + typescript are needed to
-      # build; skip the native isolated-vm build it would otherwise trigger.
+      # --ignore-scripts: skip the native isolated-vm build n8n-workflow would
+      # otherwise trigger; lint + build need only JS deps.
       - run: npm install --ignore-scripts
 
+      # n8n-node lint = the same checks the Creator Portal runs.
+      - run: npm run lint
+
+      # n8n-node build = tsc + copies icons into dist.
       - run: npm run build
 
       - name: Publish to npm

@@ -2,6 +2,7 @@ import type {
 	IAuthenticateGeneric,
 	ICredentialTestRequest,
 	ICredentialType,
+	Icon,
 	INodeProperties,
 } from 'n8n-workflow';
 
@@ -14,6 +15,8 @@ export class ClipformApi implements ICredentialType {
 	name = 'clipformApi';
 
 	displayName = 'Clipform API';
+
+	icon: Icon = 'file:../nodes/Clipform/clipform.svg';
 
 	documentationUrl = 'https://clipform.io/docs/api-reference/api-keys';
 

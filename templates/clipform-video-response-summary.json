@@ -1,18 +1,18 @@
 {
-  "name": "Summarize video form responses with OpenAI and email the digest via Gmail",
+  "name": "Summarize and triage video form responses with OpenAI and Gmail",
   "nodes": [
     {
       "parameters": {
-        "content": "## Summarize every video form response\n\nStop watching every recording. When someone completes a Clipform video form, this workflow emails you a short AI summary of what they said, with links to the recordings.\n\nClipform transcribes video and audio answers itself, so the transcript is already in the trigger output - no transcription step needed.\n\n**Setup**\n1. Create a Clipform API key (Dashboard > Settings > API keys) and add it as the **Clipform API** credential on the trigger.\n2. Connect your OpenAI credential.\n3. Connect Gmail and set your address in **Email summary**.\n4. Activate, then complete your form once to test.\n\n**Repeats**: one email per completed response. Recording links expire after about 2 days.\n\nThe trigger fires for every form in your workspace. To limit it, add a Filter on `data.form_name`.\n\n**Requires** the verified Clipform community node `@clipform/n8n-nodes-clipform` (built on 0.1.8). On self-hosted n8n install it from Settings > Community nodes ([how](https://docs.n8n.io/integrations/community-nodes/installation/gui-install/)); on n8n Cloud it's in the nodes panel.\n\n[Workflow screenshot](https://raw.githubusercontent.com/Clipform/n8n-nodes-clipform/main/templates/images/video-response-summary.png)\n\n[Setup guide](https://clipform.io/docs/integrations/n8n)",
-        "height": 720,
-        "width": 440
+        "content": "## Summarize and triage every video form response\n\nStop watching every recording. When someone completes a Clipform video form, OpenAI reads the transcribed answers, summarizes them and decides whether someone needs to follow up. Responses that need action go straight to your inbox with the reason and a suggested reply; the rest arrive as a short digest.\n\nClipform transcribes video and audio answers itself, so the transcript is already in the trigger output - no transcription step needed.\n\n**Setup**\n1. Create a Clipform API key (Dashboard > Settings > API keys) and add it as the **Clipform API** credential on the trigger.\n2. In **Settings**, set who gets digests and follow-ups, and optionally which forms to watch (comma-separated form names; blank = all forms).\n3. Connect OpenAI and Gmail.\n4. Activate, then complete your form once to test.\n\nCustomize what counts as \"needs follow-up\" in the **Summarize and triage** prompt (e.g. complaints, buying intent, a request for a call).\n\n**Repeats**: one email per completed response. Recording links expire after about 2 days.\n\n**Requires** the verified Clipform community node `@clipform/n8n-nodes-clipform` (built on 0.1.8). On self-hosted n8n install it from Settings > Community nodes ([how](https://docs.n8n.io/integrations/community-nodes/installation/gui-install/)); on n8n Cloud it's in the nodes panel.\n\n[Workflow screenshot](https://raw.githubusercontent.com/Clipform/n8n-nodes-clipform/main/templates/images/video-response-summary.png)\n\n[Setup guide](https://clipform.io/docs/integrations/n8n)",
+        "height": 900,
+        "width": 460
       },
-      "id": "sticky-260-140",
+      "id": "sticky-340-140",
       "name": "Sticky Note",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -260,
+        -340,
         -140
       ]
     },
@@ -23,7 +23,78 @@
       "type": "@clipform/n8n-nodes-clipform.clipformTrigger",
       "typeVersion": 1,
       "position": [
-        280,
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "only_forms",
+              "name": "only_forms",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "digest_to",
+              "name": "digest_to",
+              "value": "you@example.com",
+              "type": "string"
+            },
+            {
+              "id": "follow_up_to",
+              "name": "follow_up_to",
+              "value": "you@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "settings",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        532,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "watched",
+              "leftValue": "={{ !String($json.only_forms || '').trim() || $json.only_forms.split(',').map(s => s.trim().toLowerCase()).includes(String($json.data.form_name).toLowerCase()) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "watched-form",
+      "name": "Watched form?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        840,
         0
       ]
     },
@@ -36,7 +107,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        588,
+        1148,
         0
       ]
     },
@@ -51,44 +122,122 @@
         "messages": {
           "values": [
             {
-              "content": "=You summarize form responses for a busy founder.\n\nWrite 3-5 sentences: who the respondent is (if known), what they want or said, and their tone. Then a short \"Follow up:\" line with the next step, or \"Follow up: none\".\n\nForm: {{ $json.form_name }}\nRespondent: {{ $json.name || 'unknown' }} {{ $json.email }}\n\n{{ $json.answers }}"
+              "content": "=You triage form responses for a busy team. Use ONLY the answers below.\n\nForm: {{ $json.form_name }}\nRespondent: {{ $json.name || 'unknown' }} {{ $json.email }}\n\n{{ $json.answers }}\n\nSomeone needs to follow up if the respondent reports a problem or complaint, asks a question, asks to be contacted, or shows clear buying intent.\n\nReturn JSON: {\"summary\": string (3-5 sentences: who they are if known, what they said, their tone), \"sentiment\": \"positive\" | \"neutral\" | \"negative\", \"needs_follow_up\": boolean, \"reason\": string (one sentence, empty if no follow-up), \"suggested_reply\": string (a short reply to send them, empty if no follow-up)}"
             }
           ]
         },
+        "jsonOutput": true,
         "options": {}
       },
-      "id": "summarize-response",
-      "name": "Summarize response",
+      "id": "summarize-and-triage",
+      "name": "Summarize and triage",
       "type": "@n8n/n8n-nodes-langchain.openAi",
       "typeVersion": 1.8,
       "position": [
-        896,
+        1456,
         0
       ]
     },
     {
       "parameters": {
-        "sendTo": "you@example.com",
-        "subject": "={{ $('Collect answers').item.json.form_name }} - new response{{ $('Collect answers').item.json.name ? ' from ' + $('Collect answers').item.json.name : '' }}",
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "follow",
+              "leftValue": "={{ $json.message.content.needs_follow_up }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-follow-up",
+      "name": "Needs follow-up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1764,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Settings').item.json.follow_up_to }}",
+        "subject": "=Follow up: {{ $('Collect answers').item.json.name || $('Collect answers').item.json.email || 'new respondent' }} ({{ $('Collect answers').item.json.form_name }}, {{ $('Summarize and triage').item.json.message.content.sentiment }})",
         "emailType": "text",
-        "message": "={{ $json.message.content }}\n\n{{ $('Collect answers').item.json.recording_links ? 'Recordings (links expire in a few days):\\n' + $('Collect answers').item.json.recording_links : '' }}\n\nFull answers:\n{{ $('Collect answers').item.json.answers }}",
+        "message": "=Why: {{ $('Summarize and triage').item.json.message.content.reason }}\n\nSummary:\n{{ $('Summarize and triage').item.json.message.content.summary }}\n\nSuggested reply{{ $('Collect answers').item.json.email ? ' to ' + $('Collect answers').item.json.email : '' }}:\n{{ $('Summarize and triage').item.json.message.content.suggested_reply }}\n\n{{ $('Collect answers').item.json.recording_links ? 'Recordings (links expire in about 2 days):\\n' + $('Collect answers').item.json.recording_links : '' }}\n\nFull answers:\n{{ $('Collect answers').item.json.answers }}",
         "options": {
           "appendAttribution": false
         }
       },
-      "id": "gmail-summary",
-      "name": "Email summary",
+      "id": "gmail-follow-up",
+      "name": "Email follow-up",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        1204,
-        0
+        2072,
+        -120
+      ],
+      "webhookId": "a1c2f0d4-1111-4b6a-9d55-2f0c9a1b0002"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Settings').item.json.digest_to }}",
+        "subject": "={{ $('Collect answers').item.json.form_name }} - new response{{ $('Collect answers').item.json.name ? ' from ' + $('Collect answers').item.json.name : '' }} ({{ $('Summarize and triage').item.json.message.content.sentiment }})",
+        "emailType": "text",
+        "message": "={{ $('Summarize and triage').item.json.message.content.summary }}\n\n{{ $('Collect answers').item.json.recording_links ? 'Recordings (links expire in about 2 days):\\n' + $('Collect answers').item.json.recording_links : '' }}\n\nFull answers:\n{{ $('Collect answers').item.json.answers }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "gmail-digest",
+      "name": "Email digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2072,
+        120
       ],
       "webhookId": "a1c2f0d4-1111-4b6a-9d55-2f0c9a1b0001"
     }
   ],
   "connections": {
     "Clipform Trigger": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Watched form?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Watched form?": {
       "main": [
         [
           {
@@ -103,18 +252,36 @@
       "main": [
         [
           {
-            "node": "Summarize response",
+            "node": "Summarize and triage",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Summarize response": {
+    "Summarize and triage": {
       "main": [
         [
           {
-            "node": "Email summary",
+            "node": "Needs follow-up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs follow-up?": {
+      "main": [
+        [
+          {
+            "node": "Email follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email digest",
             "type": "main",
             "index": 0
           }

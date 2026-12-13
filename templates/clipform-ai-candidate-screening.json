@@ -1,0 +1,368 @@
+{
+  "name": "AI screening for video job applications with OpenAI, Google Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Screen video job applications with AI\n\nCandidates answer your interview questions on video in a Clipform form. This workflow scores each one against your role criteria using their transcribed answers, logs every candidate to Google Sheets and pings Slack for strong fits.\n\n**Setup**\n1. Create a Clipform API key (Dashboard > Settings > API keys) and add it as the **Clipform API** credential on the trigger.\n2. Edit **Role criteria** - paste the role and what a great answer sounds like.\n3. Connect OpenAI, Google Sheets (pick a sheet) and Slack (pick a channel).\n4. Activate, then complete your form once to test.\n\nTip: add a details step (name + email) to the form so candidates are identifiable.\n\n[Setup guide](https://clipform.io/docs/integrations/n8n)",
+        "height": 500,
+        "width": 400
+      },
+      "id": "sticky-300-140",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -140
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "clipform-trigger",
+      "name": "Clipform Trigger",
+      "type": "@clipform/n8n-nodes-clipform.clipformTrigger",
+      "typeVersion": 1,
+      "position": [
+        160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "role",
+              "name": "role",
+              "value": "Customer Success Manager",
+              "type": "string"
+            },
+            {
+              "id": "criteria",
+              "name": "criteria",
+              "value": "- 2+ years in a customer-facing role\n- Clear, confident communicator on camera\n- Gives a concrete example of turning round an unhappy customer\n- Comfortable with SaaS tools",
+              "type": "string"
+            },
+            {
+              "id": "threshold",
+              "name": "slack_threshold",
+              "value": 7,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "role-criteria",
+      "name": "Role criteria",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json.data;\nconst contact = {};\nconst answers = [];\nconst recordings = [];\nfor (const r of d.responses || []) {\n  if (r.node_type === 'conditional') continue;\n  const q = r.prompt || r.title || '';\n  let a = '';\n  const fileText = (r.files || []).map((f) => f.transcription && f.transcription.text).filter(Boolean).join(' ');\n  if (r.transcription && r.transcription.text) a = r.transcription.text;\n  else if (fileText) a = fileText;\n  else if (r.text) a = r.text;\n  else if (r.label) a = r.label;\n  else if (Array.isArray(r.fields)) {\n    for (const f of r.fields) {\n      if (f.id === 'email' || f.type === 'email') contact.email = contact.email || f.value;\n      if (f.id === 'first_name') contact.first_name = f.value;\n      if (f.id === 'last_name') contact.last_name = f.value;\n      if (f.id === 'phone') contact.phone = f.value;\n    }\n    a = r.fields.filter((f) => f.label).map((f) => f.label + ': ' + f.value).join(', ');\n  } else if (r.node_type === 'booking' && r.start_time) a = 'Booked a call for ' + r.start_time;\n  else if (r.node_type === 'payment' && r.amount != null) a = 'Paid ' + (r.amount / 100).toFixed(2) + ' ' + String(r.currency || '').toUpperCase() + ' (' + r.status + ')';\n  else if (Array.isArray(r.files) && r.files.length) a = 'Files: ' + r.files.map((f) => f.filename).join(', ');\n  else if (r.value !== undefined && typeof r.value !== 'object') a = String(r.value);\n  const rec = (r.media && /^(video|audio)/.test(r.media.type || r.media.content_type || '') && r.media)\n    || (r.files || []).find((f) => /^(video|audio)\\//.test(f.content_type || ''));\n  if (rec) recordings.push({ question: q, url: rec.url, expires_at: rec.expires_at });\n  if (!q && !a) continue;\n  answers.push('Q: ' + q + '\\nA: ' + (a || '(no answer)') + (rec ? ' [recorded answer]' : ''));\n}\nreturn [{ json: {\n  form_name: d.form_name,\n  response_id: d.response_id,\n  submitted_at: d.submitted_at,\n  name: [contact.first_name, contact.last_name].filter(Boolean).join(' '),\n  first_name: contact.first_name || '',\n  last_name: contact.last_name || '',\n  email: contact.email || '',\n  phone: contact.phone || '',\n  answers: answers.join('\\n\\n'),\n  recordings,\n  recording_links: recordings.map((x) => x.question + ': ' + x.url).join('\\n'),\n  first_recording_url: recordings[0] ? recordings[0].url : '',\n} }];"
+      },
+      "id": "collect-answers",
+      "name": "Collect answers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a fair, evidence-based recruiter. Score this candidate for the role using ONLY their answers. Do not infer age, gender, ethnicity or other protected characteristics, and ignore them if mentioned.\n\nRole: {{ $('Role criteria').item.json.role }}\nCriteria:\n{{ $('Role criteria').item.json.criteria }}\n\nCandidate answers:\n{{ $json.answers }}\n\nReturn JSON: {\"score\": integer 1-10, \"recommendation\": \"interview\" | \"maybe\" | \"reject\", \"strengths\": string, \"concerns\": string, \"summary\": string (2 sentences)}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "score-candidate",
+      "name": "Score candidate",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        820,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Submitted": "={{ $('Collect answers').item.json.submitted_at }}",
+            "Name": "={{ $('Collect answers').item.json.name }}",
+            "Email": "={{ $('Collect answers').item.json.email }}",
+            "Role": "={{ $('Role criteria').item.json.role }}",
+            "Score": "={{ $json.message.content.score }}",
+            "Recommendation": "={{ $json.message.content.recommendation }}",
+            "Strengths": "={{ $json.message.content.strengths }}",
+            "Concerns": "={{ $json.message.content.concerns }}",
+            "Summary": "={{ $json.message.content.summary }}",
+            "Response ID": "={{ $('Collect answers').item.json.response_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Submitted",
+              "displayName": "Submitted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Recommendation",
+              "displayName": "Recommendation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Strengths",
+              "displayName": "Strengths",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Concerns",
+              "displayName": "Concerns",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Response ID",
+              "displayName": "Response ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Log candidate",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "strong",
+              "leftValue": "={{ $('Score candidate').item.json.message.content.score }}",
+              "rightValue": "={{ $('Role criteria').item.json.slack_threshold }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-strong",
+      "name": "Strong fit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "text": "=:star: *Strong candidate for {{ $('Role criteria').item.json.role }}* - {{ $('Score candidate').item.json.message.content.score }}/10\n*{{ $('Collect answers').item.json.name || 'Unnamed' }}* {{ $('Collect answers').item.json.email }}\n\n{{ $('Score candidate').item.json.message.content.summary }}\n*Strengths:* {{ $('Score candidate').item.json.message.content.strengths }}\n*Concerns:* {{ $('Score candidate').item.json.message.content.concerns }}\n\n{{ $('Collect answers').item.json.first_recording_url ? '<' + $('Collect answers').item.json.first_recording_url + '|Watch their first answer>' : '' }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "slack-alert",
+      "name": "Alert hiring channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1480,
+        -100
+      ],
+      "webhookId": "a1c2f0d4-2222-4b6a-9d55-2f0c9a1b0002"
+    }
+  ],
+  "connections": {
+    "Clipform Trigger": {
+      "main": [
+        [
+          {
+            "node": "Role criteria",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Role criteria": {
+      "main": [
+        [
+          {
+            "node": "Collect answers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect answers": {
+      "main": [
+        [
+          {
+            "node": "Score candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score candidate": {
+      "main": [
+        [
+          {
+            "node": "Log candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log candidate": {
+      "main": [
+        [
+          {
+            "node": "Strong fit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Strong fit?": {
+      "main": [
+        [
+          {
+            "node": "Alert hiring channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

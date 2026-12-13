@@ -1,0 +1,252 @@
+{
+  "name": "Qualify video form leads with OpenAI (BANT), sync to HubSpot and email hot leads",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Qualify leads from a video form\n\nLeads answer a few questions on video or text in a Clipform form. This workflow scores each lead on BANT (budget, authority, need, timing) from their actual words, creates or updates the contact in HubSpot, and emails your sales inbox when a lead is hot - with a suggested reply.\n\n**Setup**\n1. Create a Clipform API key (Dashboard > Settings > API keys) and add it as the **Clipform API** credential on the trigger.\n2. Include a details step (name + email) in your form - HubSpot needs the email.\n3. Connect OpenAI, HubSpot and Gmail; set your sales address in **Email hot lead**.\n4. Activate, then complete your form once to test.\n\n[Setup guide](https://clipform.io/docs/integrations/n8n)",
+        "height": 500,
+        "width": 400
+      },
+      "id": "sticky-300-140",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -140
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "clipform-trigger",
+      "name": "Clipform Trigger",
+      "type": "@clipform/n8n-nodes-clipform.clipformTrigger",
+      "typeVersion": 1,
+      "position": [
+        160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json.data;\nconst contact = {};\nconst answers = [];\nconst recordings = [];\nfor (const r of d.responses || []) {\n  if (r.node_type === 'conditional') continue;\n  const q = r.prompt || r.title || '';\n  let a = '';\n  const fileText = (r.files || []).map((f) => f.transcription && f.transcription.text).filter(Boolean).join(' ');\n  if (r.transcription && r.transcription.text) a = r.transcription.text;\n  else if (fileText) a = fileText;\n  else if (r.text) a = r.text;\n  else if (r.label) a = r.label;\n  else if (Array.isArray(r.fields)) {\n    for (const f of r.fields) {\n      if (f.id === 'email' || f.type === 'email') contact.email = contact.email || f.value;\n      if (f.id === 'first_name') contact.first_name = f.value;\n      if (f.id === 'last_name') contact.last_name = f.value;\n      if (f.id === 'phone') contact.phone = f.value;\n    }\n    a = r.fields.filter((f) => f.label).map((f) => f.label + ': ' + f.value).join(', ');\n  } else if (r.node_type === 'booking' && r.start_time) a = 'Booked a call for ' + r.start_time;\n  else if (r.node_type === 'payment' && r.amount != null) a = 'Paid ' + (r.amount / 100).toFixed(2) + ' ' + String(r.currency || '').toUpperCase() + ' (' + r.status + ')';\n  else if (Array.isArray(r.files) && r.files.length) a = 'Files: ' + r.files.map((f) => f.filename).join(', ');\n  else if (r.value !== undefined && typeof r.value !== 'object') a = String(r.value);\n  const rec = (r.media && /^(video|audio)/.test(r.media.type || r.media.content_type || '') && r.media)\n    || (r.files || []).find((f) => /^(video|audio)\\//.test(f.content_type || ''));\n  if (rec) recordings.push({ question: q, url: rec.url, expires_at: rec.expires_at });\n  if (!q && !a) continue;\n  answers.push('Q: ' + q + '\\nA: ' + (a || '(no answer)') + (rec ? ' [recorded answer]' : ''));\n}\nreturn [{ json: {\n  form_name: d.form_name,\n  response_id: d.response_id,\n  submitted_at: d.submitted_at,\n  name: [contact.first_name, contact.last_name].filter(Boolean).join(' '),\n  first_name: contact.first_name || '',\n  last_name: contact.last_name || '',\n  email: contact.email || '',\n  phone: contact.phone || '',\n  answers: answers.join('\\n\\n'),\n  recordings,\n  recording_links: recordings.map((x) => x.question + ': ' + x.url).join('\\n'),\n  first_recording_url: recordings[0] ? recordings[0].url : '',\n} }];"
+      },
+      "id": "collect-answers",
+      "name": "Collect answers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-email",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-email",
+      "name": "Has email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You qualify inbound B2B leads. Using ONLY the lead's answers, assess BANT. If something is not mentioned, say \"unknown\" - do not guess.\n\nLead: {{ $json.name || 'unknown' }} ({{ $json.email }})\nForm: {{ $json.form_name }}\n\nAnswers:\n{{ $json.answers }}\n\nReturn JSON: {\"budget\": string, \"authority\": string, \"need\": string, \"timing\": string, \"score\": integer 0-100, \"tier\": \"hot\" | \"warm\" | \"cold\", \"summary\": string (2 sentences), \"suggested_reply\": string (a short, friendly first email to send them)}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "score-lead-bant-",
+      "name": "Score lead (BANT)",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        820,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "email": "={{ $('Collect answers').item.json.email }}",
+        "additionalFields": {
+          "firstName": "={{ $('Collect answers').item.json.first_name }}",
+          "lastName": "={{ $('Collect answers').item.json.last_name }}",
+          "phoneNumber": "={{ $('Collect answers').item.json.phone }}",
+          "message": "=Clipform lead score {{ $json.message.content.score }}/100 ({{ $json.message.content.tier }}). {{ $json.message.content.summary }}"
+        },
+        "options": {}
+      },
+      "id": "hubspot-upsert",
+      "name": "Create or update contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.1,
+      "position": [
+        1040,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hot",
+              "leftValue": "={{ $('Score lead (BANT)').item.json.message.content.tier }}",
+              "rightValue": "hot",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "if-hot",
+      "name": "Hot lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1260,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "sales@example.com",
+        "subject": "=Hot lead: {{ $('Collect answers').item.json.name || $('Collect answers').item.json.email }} ({{ $('Score lead (BANT)').item.json.message.content.score }}/100)",
+        "emailType": "text",
+        "message": "={{ $('Score lead (BANT)').item.json.message.content.summary }}\n\nBudget: {{ $('Score lead (BANT)').item.json.message.content.budget }}\nAuthority: {{ $('Score lead (BANT)').item.json.message.content.authority }}\nNeed: {{ $('Score lead (BANT)').item.json.message.content.need }}\nTiming: {{ $('Score lead (BANT)').item.json.message.content.timing }}\n\nContact: {{ $('Collect answers').item.json.email }} {{ $('Collect answers').item.json.phone }}\n{{ $('Collect answers').item.json.recording_links ? '\\nRecordings (links expire in a few days):\\n' + $('Collect answers').item.json.recording_links : '' }}\n\nSuggested reply:\n{{ $('Score lead (BANT)').item.json.message.content.suggested_reply }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "gmail-hot",
+      "name": "Email hot lead",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1480,
+        -200
+      ],
+      "webhookId": "a1c2f0d4-3333-4b6a-9d55-2f0c9a1b0003"
+    }
+  ],
+  "connections": {
+    "Clipform Trigger": {
+      "main": [
+        [
+          {
+            "node": "Collect answers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect answers": {
+      "main": [
+        [
+          {
+            "node": "Has email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has email?": {
+      "main": [
+        [
+          {
+            "node": "Score lead (BANT)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score lead (BANT)": {
+      "main": [
+        [
+          {
+            "node": "Create or update contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or update contact": {
+      "main": [
+        [
+          {
+            "node": "Hot lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot lead?": {
+      "main": [
+        [
+          {
+            "node": "Email hot lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

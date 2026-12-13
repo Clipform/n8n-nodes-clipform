@@ -3,16 +3,16 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Qualify leads from a video form\n\nLeads answer a few questions on video or text in a Clipform form. This workflow scores each lead on BANT (budget, authority, need, timing) from their actual words, creates or updates the contact in HubSpot, and emails your sales inbox when a lead is hot - with a suggested reply.\n\n**Setup**\n1. Create a Clipform API key (Dashboard > Settings > API keys) and add it as the **Clipform API** credential on the trigger.\n2. Include a details step (name + email) in your form - HubSpot needs the email.\n3. Connect OpenAI, HubSpot and Gmail; set your sales address in **Email hot lead**.\n4. Activate, then complete your form once to test.\n\n[Setup guide](https://clipform.io/docs/integrations/n8n)",
-        "height": 500,
-        "width": 400
+        "content": "## Qualify leads from a video form\n\nLeads answer a few questions on video or text in a Clipform form. This workflow scores each lead on BANT (budget, authority, need, timing) from their actual words, creates or updates the contact in HubSpot, and emails your sales inbox when a lead is hot - with a suggested reply.\n\n**Setup**\n1. Create a Clipform API key (Dashboard > Settings > API keys) and add it as the **Clipform API** credential on the trigger.\n2. Include a details step (name + email) in your form - HubSpot needs the email.\n3. Connect OpenAI, HubSpot and Gmail; set your sales address in **Email hot lead**.\n4. Activate, then complete your form once to test.\n\nResponses without an email are skipped, since HubSpot needs one.\n\n**Repeats**: HubSpot creates or updates the contact by email, so a repeat submission updates the same contact. Each hot response sends one email.\n\n**Requires** the verified Clipform community node `@clipform/n8n-nodes-clipform` (built on 0.1.8). On self-hosted n8n install it from Settings > Community nodes ([how](https://docs.n8n.io/integrations/community-nodes/installation/gui-install/)); on n8n Cloud it's in the nodes panel.\n\n[Workflow screenshot](https://raw.githubusercontent.com/Clipform/n8n-nodes-clipform/main/templates/images/lead-qualification-hubspot.png)\n\n[Setup guide](https://clipform.io/docs/integrations/n8n)",
+        "height": 880,
+        "width": 460
       },
-      "id": "sticky-300-140",
+      "id": "sticky-340-140",
       "name": "Sticky Note",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -300,
+        -340,
         -140
       ]
     },

@@ -23,7 +23,7 @@
       "type": "@clipform/n8n-nodes-clipform.clipformTrigger",
       "typeVersion": 1,
       "position": [
-        160,
+        224,
         0
       ]
     },
@@ -36,7 +36,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        380,
+        532,
         0
       ]
     },
@@ -71,7 +71,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        600,
+        840,
         0
       ]
     },
@@ -98,7 +98,7 @@
       "type": "@n8n/n8n-nodes-langchain.openAi",
       "typeVersion": 1.8,
       "position": [
-        820,
+        1148,
         -100
       ]
     },
@@ -118,7 +118,7 @@
       "type": "n8n-nodes-base.hubspot",
       "typeVersion": 2.1,
       "position": [
-        1040,
+        1456,
         -100
       ]
     },
@@ -152,7 +152,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1260,
+        1764,
         -100
       ]
     },
@@ -171,7 +171,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        1480,
+        2072,
         -200
       ],
       "webhookId": "a1c2f0d4-3333-4b6a-9d55-2f0c9a1b0003"

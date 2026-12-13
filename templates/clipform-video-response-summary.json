@@ -23,7 +23,7 @@
       "type": "@clipform/n8n-nodes-clipform.clipformTrigger",
       "typeVersion": 1,
       "position": [
-        200,
+        280,
         0
       ]
     },
@@ -36,7 +36,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        420,
+        588,
         0
       ]
     },
@@ -62,7 +62,7 @@
       "type": "@n8n/n8n-nodes-langchain.openAi",
       "typeVersion": 1.8,
       "position": [
-        640,
+        896,
         0
       ]
     },
@@ -81,7 +81,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        860,
+        1204,
         0
       ],
       "webhookId": "a1c2f0d4-1111-4b6a-9d55-2f0c9a1b0001"

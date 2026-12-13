@@ -4,7 +4,7 @@
     {
       "parameters": {
         "content": "## Summarize every video form response\n\nStop watching every recording. When someone completes a Clipform video form, this workflow emails you a short AI summary of what they said, with links to the recordings.\n\nClipform transcribes video and audio answers itself, so the transcript is already in the trigger output - no transcription step needed.\n\n**Setup**\n1. Create a Clipform API key (Dashboard > Settings > API keys) and add it as the **Clipform API** credential on the trigger.\n2. Connect your OpenAI credential.\n3. Connect Gmail and set your address in **Email summary**.\n4. Activate, then complete your form once to test.\n\n**Repeats**: one email per completed response. Recording links expire after about 2 days.\n\nThe trigger fires for every form in your workspace. To limit it, add a Filter on `data.form_name`.\n\n**Requires** the verified Clipform community node `@clipform/n8n-nodes-clipform` (built on 0.1.8). On self-hosted n8n install it from Settings > Community nodes ([how](https://docs.n8n.io/integrations/community-nodes/installation/gui-install/)); on n8n Cloud it's in the nodes panel.\n\n[Workflow screenshot](https://raw.githubusercontent.com/Clipform/n8n-nodes-clipform/main/templates/images/video-response-summary.png)\n\n[Setup guide](https://clipform.io/docs/integrations/n8n)",
-        "height": 820,
+        "height": 620,
         "width": 440
       },
       "id": "sticky-260-140",

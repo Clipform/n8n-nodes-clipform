@@ -42,7 +42,7 @@ export class ClipformTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Clipform Trigger',
 		name: 'clipformTrigger',
-		icon: 'file:clipform.svg',
+		icon: { light: 'file:clipform.svg', dark: 'file:clipform.dark.svg' },
 		group: ['trigger'],
 		version: 1,
 		subtitle: 'On form completed',

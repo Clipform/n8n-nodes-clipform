@@ -16,7 +16,10 @@ export class ClipformApi implements ICredentialType {
 
 	displayName = 'Clipform API';
 
-	icon: Icon = 'file:../nodes/Clipform/clipform.svg';
+	icon: Icon = {
+		light: 'file:../nodes/Clipform/clipform.svg',
+		dark: 'file:../nodes/Clipform/clipform.dark.svg',
+	};
 
 	documentationUrl = 'https://clipform.io/docs/api-reference/api-keys';
 
